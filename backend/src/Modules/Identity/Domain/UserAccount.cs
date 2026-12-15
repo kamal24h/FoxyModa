@@ -1,0 +1,82 @@
+using FoxyModa.SharedKernel;
+
+namespace FoxyModa.Identity.Domain;
+
+public sealed class UserAccount : VersionedEntity
+{
+    public bool IsActive { get; private set; } = true;
+    private readonly List<AccountStatusChange> _statusChanges = [];
+    public IReadOnlyCollection<AccountStatusChange> StatusChanges => _statusChanges.AsReadOnly();
+
+    public void SetActive(bool active, Guid actorPublicId)
+    {
+        if (actorPublicId == Guid.Empty) throw new ArgumentException("Actor required.", nameof(actorPublicId));
+        if (active == IsActive) return;
+        MarkChanged();
+        _statusChanges.Add(new AccountStatusChange(actorPublicId, IsActive, active, Version));
+        IsActive = active;
+    }
+    private readonly List<WearerProfile> _profiles = [];
+    private readonly List<OrganizationMembership> _memberships = [];
+    public IReadOnlyCollection<WearerProfile> Profiles => _profiles.AsReadOnly();
+    public IReadOnlyCollection<OrganizationMembership> Memberships => _memberships.AsReadOnly();
+
+    public WearerProfile AddProfile(string label, bool isSelf = false)
+    {
+        if (isSelf && _profiles.Any(x => x.IsSelf))
+            throw new InvalidOperationException("Account already has a self profile.");
+        var profile = new WearerProfile(label, isSelf);
+        MarkChanged();
+        _profiles.Add(profile);
+        return profile;
+    }
+
+    public OrganizationMembership Join(long organizationId, string role)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(organizationId);
+        if (_memberships.Any(m => m.OrganizationId == organizationId))
+            throw new InvalidOperationException("Already a member.");
+        var membership = new OrganizationMembership(organizationId);
+        membership.Grant(role);
+        MarkChanged();
+        _memberships.Add(membership);
+        return membership;
+    }
+}
+
+public sealed class WearerProfile : Entity
+{
+    internal WearerProfile(string label, bool isSelf)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(label);
+        Label = label.Trim();
+        if (Label.Length > 120) throw new ArgumentOutOfRangeException(nameof(label));
+        IsSelf = isSelf;
+    }
+    public string Label { get; private set; }
+    public bool IsSelf { get; private set; }
+}
+
+public sealed class OrganizationMembership : VersionedEntity
+{
+    internal OrganizationMembership(long organizationId) => OrganizationId = organizationId;
+    public long OrganizationId { get; private set; }
+    private readonly List<RoleAssignment> _roles = [];
+    public IReadOnlyCollection<RoleAssignment> Roles => _roles.AsReadOnly();
+
+    public void Grant(string role)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(role);
+        var code = role.Trim().ToLowerInvariant();
+        if (code.Length > 64) throw new ArgumentOutOfRangeException(nameof(role));
+        if (_roles.Any(r => r.Code == code)) return;
+        MarkChanged();
+        _roles.Add(new RoleAssignment(code));
+    }
+}
+
+public sealed class RoleAssignment : Entity
+{
+    internal RoleAssignment(string code) => Code = code;
+    public string Code { get; private set; }
+}

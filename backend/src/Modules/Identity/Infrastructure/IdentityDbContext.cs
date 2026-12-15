@@ -1,3 +1,6 @@
+using FoxyModa.Identity.Domain;
+using FoxyModa.SharedKernel;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Microsoft.EntityFrameworkCore;
 
 namespace FoxyModa.Identity.Infrastructure;
@@ -8,5 +11,69 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
     {
         modelBuilder.HasDefaultSchema("identity");
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(IdentityDbContext).Assembly);
+        var users = Map<UserAccount>(modelBuilder, "user_accounts");
+        var profiles = Map<WearerProfile>(modelBuilder, "wearer_profiles");
+        var memberships = Map<OrganizationMembership>(modelBuilder, "organization_memberships");
+        var assignments = Map<RoleAssignment>(modelBuilder, "role_assignments");
+
+        var history = Map<AccountStatusChange>(modelBuilder, "account_status_changes");
+        Versioned(users);
+        Versioned(memberships);
+        users.Property(x => x.IsActive).HasColumnName("is_active");
+        users.HasMany(x => x.StatusChanges).WithOne().HasForeignKey("user_id").IsRequired().OnDelete(DeleteBehavior.Restrict);
+        history.Property(x => x.ActorPublicId).HasColumnName("actor_public_id");
+        history.Property(x => x.WasActive).HasColumnName("was_active");
+        history.Property(x => x.IsActive).HasColumnName("is_active");
+        history.Property(x => x.AccountVersion).HasColumnName("account_version");
+        history.HasIndex("user_id", nameof(AccountStatusChange.AccountVersion)).IsUnique();
+
+        users.HasMany(x => x.Profiles).WithOne().HasForeignKey("user_id").IsRequired().OnDelete(DeleteBehavior.Restrict);
+        profiles.Property(x => x.Label).HasColumnName("label").HasMaxLength(120);
+        profiles.Property(x => x.IsSelf).HasColumnName("is_self");
+        profiles.HasIndex("user_id").IsUnique().HasFilter("is_self = TRUE");
+
+        users.HasMany(x => x.Memberships).WithOne().HasForeignKey("user_id").IsRequired().OnDelete(DeleteBehavior.Restrict);
+        memberships.Property(x => x.OrganizationId).HasColumnName("organization_id");
+        memberships.HasIndex("user_id", nameof(OrganizationMembership.OrganizationId)).IsUnique();
+        memberships.HasMany(x => x.Roles).WithOne().HasForeignKey("membership_id").IsRequired();
+        assignments.Property(x => x.Code).HasColumnName("code").HasMaxLength(64);
+        assignments.HasIndex("membership_id", nameof(RoleAssignment.Code)).IsUnique();
+    }
+
+    private static void Versioned<T>(EntityTypeBuilder<T> builder) where T : VersionedEntity
+    {
+        builder.Property(x => x.Version).HasColumnName("version").IsConcurrencyToken();
+        builder.Property(x => x.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamptz");
+    }
+
+    private void ValidateHistory()
+    {
+        if (ChangeTracker.Entries<UserAccount>().Any(e => e.State == EntityState.Deleted)
+            || ChangeTracker.Entries<AccountStatusChange>().Any(e => e.State is EntityState.Modified or EntityState.Deleted))
+            throw new InvalidOperationException("Deactivate accounts and preserve status history.");
+    }
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        ValidateHistory();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        ValidateHistory();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    private static EntityTypeBuilder<T> Map<T>(ModelBuilder model, string table) where T : Entity
+    {
+        var entity = model.Entity<T>();
+        entity.ToTable(table);
+        entity.HasKey(x => x.Id);
+        entity.Property(x => x.Id).HasColumnName("id").UseIdentityByDefaultColumn();
+        entity.Property(x => x.PublicId).HasColumnName("public_id").ValueGeneratedNever();
+        entity.HasIndex(x => x.PublicId).IsUnique();
+        entity.Property(x => x.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
+        return entity;
     }
 }

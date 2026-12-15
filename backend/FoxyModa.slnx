@@ -3,6 +3,10 @@
   <Folder Name="/src/Api/">
     <Project Path="src/Api/FoxyModa.Api.csproj" />
   </Folder>
+  <Folder Name="/src/BuildingBlocks/" />
+  <Folder Name="/src/BuildingBlocks/Domain/">
+    <Project Path="src/BuildingBlocks/Domain/FoxyModa.SharedKernel.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/" />
   <Folder Name="/src/Modules/Identity/" />
   <Folder Name="/src/Modules/Identity/Application/">
@@ -13,5 +17,8 @@
   </Folder>
   <Folder Name="/src/Modules/Identity/Infrastructure/">
     <Project Path="src/Modules/Identity/Infrastructure/FoxyModa.Identity.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/DomainChecks/DomainChecks.csproj" />
   </Folder>
 </Solution>
