@@ -12,6 +12,12 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
         modelBuilder.HasDefaultSchema("identity");
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(IdentityDbContext).Assembly);
         var users = Map<UserAccount>(modelBuilder, "user_accounts");
+        var persons = Map<Person>(modelBuilder, "persons");
+        persons.Property(p => p.IdentityFingerprint).HasColumnName("identity_fingerprint").HasMaxLength(64).IsRequired();
+        persons.HasIndex(p => p.IdentityFingerprint).IsUnique();
+        Map<UserContact>(modelBuilder, "user_contacts");
+        var invitations = Map<MembershipInvitation>(modelBuilder, "membership_invitations");
+        Versioned(invitations);
         var profiles = Map<WearerProfile>(modelBuilder, "wearer_profiles");
         var memberships = Map<OrganizationMembership>(modelBuilder, "organization_memberships");
         var assignments = Map<RoleAssignment>(modelBuilder, "role_assignments");
@@ -48,7 +54,8 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
 
     private void ValidateHistory()
     {
-        if (ChangeTracker.Entries<UserAccount>().Any(e => e.State == EntityState.Deleted)
+        if (ChangeTracker.Entries<UserContact>().Any(e => e.State is EntityState.Modified or EntityState.Deleted)
+            || ChangeTracker.Entries<UserAccount>().Any(e => e.State == EntityState.Deleted)
             || ChangeTracker.Entries<AccountStatusChange>().Any(e => e.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Deactivate accounts and preserve status history.");
     }

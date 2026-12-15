@@ -4,6 +4,59 @@ namespace FoxyModa.Identity.Domain;
 
 public sealed class UserAccount : VersionedEntity
 {
+    private UserAccount() { }
+    public AccountKind Kind { get; private set; }
+    public long? PersonId { get; private set; }
+    public Person? Person { get; private set; }
+    public DateTimeOffset? TermsAcceptedAt { get; private set; }
+    public string? TermsVersion { get; private set; }
+    private readonly List<UserContact> _contacts = [];
+    public IReadOnlyCollection<UserContact> Contacts => _contacts.AsReadOnly();
+
+    // Invoke only after successful, purpose-bound proof and explicit acceptance.
+    public static UserAccount RegisterAfterVerification(string mobile, string acceptedTermsVersion)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(acceptedTermsVersion);
+        if (acceptedTermsVersion.Length > 64) throw new ArgumentOutOfRangeException(nameof(acceptedTermsVersion));
+        var user = new UserAccount { Kind = AccountKind.Personal, TermsVersion = acceptedTermsVersion.Trim(),
+            TermsAcceptedAt = DateTimeOffset.UtcNow };
+        user._contacts.Add(new UserContact(ContactKind.Mobile, ContactValue.Mobile(mobile), true));
+        return user;
+    }
+
+    public static UserAccount ProvisionWorkforce(Person person) => new()
+    {
+        Kind = AccountKind.Workforce, Person = person ?? throw new ArgumentNullException(nameof(person))
+    };
+
+    public void LinkVerifiedPerson(Person person)
+    {
+        ArgumentNullException.ThrowIfNull(person);
+        if (PersonId != null || Person != null || Kind != AccountKind.Personal) throw new InvalidOperationException("Identity already linked.");
+        Person = person;
+        MarkChanged();
+    }
+
+    public void AddVerifiedContact(ContactKind kind, string value)
+    {
+        if (!IsActive) throw new InvalidOperationException("Inactive account.");
+        var normalized = kind switch
+        {
+            ContactKind.Mobile => ContactValue.Mobile(value),
+            ContactKind.Email => ContactValue.Email(value),
+            _ => throw new ArgumentOutOfRangeException(nameof(kind))
+        };
+        if (_contacts.Any(x => x.Kind == kind && x.NormalizedValue == normalized))
+            throw new InvalidOperationException("Duplicate contact.");
+        _contacts.Add(new UserContact(kind, normalized, !_contacts.Any(c => c.Kind == kind)));
+        MarkChanged();
+    }
+
+    private void RequireActivePersonal()
+    {
+        if (!IsActive || Kind != AccountKind.Personal) throw new InvalidOperationException("Active personal account required.");
+    }
+
     public bool IsActive { get; private set; } = true;
     private readonly List<AccountStatusChange> _statusChanges = [];
     public IReadOnlyCollection<AccountStatusChange> StatusChanges => _statusChanges.AsReadOnly();
@@ -23,6 +76,7 @@ public sealed class UserAccount : VersionedEntity
 
     public WearerProfile AddProfile(string label, bool isSelf = false)
     {
+        RequireActivePersonal();
         if (isSelf && _profiles.Any(x => x.IsSelf))
             throw new InvalidOperationException("Account already has a self profile.");
         var profile = new WearerProfile(label, isSelf);
@@ -33,6 +87,7 @@ public sealed class UserAccount : VersionedEntity
 
     public OrganizationMembership Join(long organizationId, string role)
     {
+        RequireActivePersonal();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(organizationId);
         if (_memberships.Any(m => m.OrganizationId == organizationId))
             throw new InvalidOperationException("Already a member.");
