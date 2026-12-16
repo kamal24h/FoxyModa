@@ -188,6 +188,192 @@ namespace FoxyModa.Identity.Infrastructure.Migrations
                     b.ToTable("organization_memberships", "identity");
                 });
 
+            modelBuilder.Entity("FoxyModa.Identity.Domain.OrganizationRole", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("code");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at");
+
+                    b.Property<long>("OrganizationId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("organization_id");
+
+                    b.Property<Guid>("PublicId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("public_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PublicId")
+                        .IsUnique();
+
+                    b.ToTable("roles", "identity", t =>
+                        {
+                            t.HasCheckConstraint("ck_role", "organization_id > 0 AND btrim(code) <> ''");
+                        });
+                });
+
+            modelBuilder.Entity("FoxyModa.Identity.Domain.Permission", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("code");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("Delegable")
+                        .HasColumnType("boolean")
+                        .HasColumnName("delegable");
+
+                    b.Property<Guid>("PublicId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("public_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PublicId")
+                        .IsUnique();
+
+                    b.ToTable("permissions", "identity", t =>
+                        {
+                            t.HasCheckConstraint("ck_permission", "btrim(code) <> ''");
+                        });
+                });
+
+            modelBuilder.Entity("FoxyModa.Identity.Domain.PermissionOverride", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<Guid>("ApprovedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("approved_by");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at");
+
+                    b.Property<short>("Effect")
+                        .HasColumnType("smallint")
+                        .HasColumnName("effect");
+
+                    b.Property<Guid>("GrantedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("granted_by");
+
+                    b.Property<long>("MembershipId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("membership_id");
+
+                    b.Property<string>("PermissionCode")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("permission_code");
+
+                    b.Property<Guid>("PublicId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("public_id");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason");
+
+                    b.Property<short>("Scope")
+                        .HasColumnType("smallint")
+                        .HasColumnName("scope");
+
+                    b.Property<DateTimeOffset>("ValidFrom")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("valid_from");
+
+                    b.Property<DateTimeOffset>("ValidUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("valid_until");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PublicId")
+                        .IsUnique();
+
+                    b.HasIndex("PermissionCode", "Scope");
+
+                    b.HasIndex("MembershipId", "PermissionCode", "ValidUntil");
+
+                    b.ToTable("permission_overrides", "identity", t =>
+                        {
+                            t.HasCheckConstraint("ck_override", "effect IN (1,2) AND valid_from < valid_until AND btrim(reason) <> '' AND granted_by <> '00000000-0000-0000-0000-000000000000' AND approved_by <> '00000000-0000-0000-0000-000000000000'");
+                        });
+                });
+
+            modelBuilder.Entity("FoxyModa.Identity.Domain.PermissionScope", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("PermissionCode")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("permission_code");
+
+                    b.Property<Guid>("PublicId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("public_id");
+
+                    b.Property<short>("Scope")
+                        .HasColumnType("smallint")
+                        .HasColumnName("scope");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PublicId")
+                        .IsUnique();
+
+                    b.ToTable("permission_scopes", "identity", t =>
+                        {
+                            t.HasCheckConstraint("ck_scope", "scope IN (1,2,3)");
+                        });
+                });
+
             modelBuilder.Entity("FoxyModa.Identity.Domain.Person", b =>
                 {
                     b.Property<long>("Id")
@@ -241,6 +427,10 @@ namespace FoxyModa.Identity.Infrastructure.Migrations
                         .HasColumnType("timestamptz")
                         .HasColumnName("created_at");
 
+                    b.Property<long>("OrganizationId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("organization_id");
+
                     b.Property<Guid>("PublicId")
                         .HasColumnType("uuid")
                         .HasColumnName("public_id");
@@ -253,10 +443,64 @@ namespace FoxyModa.Identity.Infrastructure.Migrations
                     b.HasIndex("PublicId")
                         .IsUnique();
 
+                    b.HasIndex("OrganizationId", "Code");
+
                     b.HasIndex("membership_id", "Code")
                         .IsUnique();
 
+                    b.HasIndex("membership_id", "OrganizationId");
+
                     b.ToTable("role_assignments", "identity");
+                });
+
+            modelBuilder.Entity("FoxyModa.Identity.Domain.RolePermission", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at");
+
+                    b.Property<long>("OrganizationId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("organization_id");
+
+                    b.Property<string>("PermissionCode")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("permission_code");
+
+                    b.Property<Guid>("PublicId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("public_id");
+
+                    b.Property<string>("RoleCode")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("role_code");
+
+                    b.Property<short>("Scope")
+                        .HasColumnType("smallint")
+                        .HasColumnName("scope");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PublicId")
+                        .IsUnique();
+
+                    b.HasIndex("PermissionCode", "Scope");
+
+                    b.HasIndex("OrganizationId", "RoleCode", "PermissionCode", "Scope")
+                        .IsUnique();
+
+                    b.ToTable("role_permissions", "identity");
                 });
 
             modelBuilder.Entity("FoxyModa.Identity.Domain.UserAccount", b =>
@@ -438,12 +682,63 @@ namespace FoxyModa.Identity.Infrastructure.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("FoxyModa.Identity.Domain.RoleAssignment", b =>
+            modelBuilder.Entity("FoxyModa.Identity.Domain.PermissionOverride", b =>
                 {
                     b.HasOne("FoxyModa.Identity.Domain.OrganizationMembership", null)
+                        .WithMany()
+                        .HasForeignKey("MembershipId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("FoxyModa.Identity.Domain.PermissionScope", null)
+                        .WithMany()
+                        .HasForeignKey("PermissionCode", "Scope")
+                        .HasPrincipalKey("PermissionCode", "Scope")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("FoxyModa.Identity.Domain.PermissionScope", b =>
+                {
+                    b.HasOne("FoxyModa.Identity.Domain.Permission", null)
+                        .WithMany("Scopes")
+                        .HasForeignKey("PermissionCode")
+                        .HasPrincipalKey("Code")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("FoxyModa.Identity.Domain.RoleAssignment", b =>
+                {
+                    b.HasOne("FoxyModa.Identity.Domain.OrganizationRole", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "Code")
+                        .HasPrincipalKey("OrganizationId", "Code")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("FoxyModa.Identity.Domain.OrganizationMembership", null)
                         .WithMany("Roles")
-                        .HasForeignKey("membership_id")
+                        .HasForeignKey("membership_id", "OrganizationId")
+                        .HasPrincipalKey("Id", "OrganizationId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("FoxyModa.Identity.Domain.RolePermission", b =>
+                {
+                    b.HasOne("FoxyModa.Identity.Domain.OrganizationRole", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RoleCode")
+                        .HasPrincipalKey("OrganizationId", "Code")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("FoxyModa.Identity.Domain.PermissionScope", null)
+                        .WithMany()
+                        .HasForeignKey("PermissionCode", "Scope")
+                        .HasPrincipalKey("PermissionCode", "Scope")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 
@@ -478,6 +773,11 @@ namespace FoxyModa.Identity.Infrastructure.Migrations
             modelBuilder.Entity("FoxyModa.Identity.Domain.OrganizationMembership", b =>
                 {
                     b.Navigation("Roles");
+                });
+
+            modelBuilder.Entity("FoxyModa.Identity.Domain.Permission", b =>
+                {
+                    b.Navigation("Scopes");
                 });
 
             modelBuilder.Entity("FoxyModa.Identity.Domain.UserAccount", b =>

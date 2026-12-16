@@ -1,3 +1,4 @@
+using FoxyModa.Identity.Application;
 using FoxyModa.Identity.Domain;
 using FoxyModa.Identity.Infrastructure;
 using Microsoft.EntityFrameworkCore;
@@ -11,9 +12,9 @@ await admin.OpenAsync();
 var database = "foxymoda_test_" + Guid.NewGuid().ToString("N");
 Console.WriteLine($"PostgreSQL {admin.ServerVersion}: {database}");
 config.Database = database;
-var options = new DbContextOptionsBuilder<IdentityDbContext>().UseNpgsql(config.ConnectionString,
-    db => db.MigrationsHistoryTable("__EFMigrationsHistory", "identity")).Options;
-IdentityDbContext Open() => new(options);
+var builder = new DbContextOptionsBuilder<IdentityDbContext>();
+IdentityDatabase.Configure(builder, config.ConnectionString);
+IdentityDbContext Open() => new(builder.Options);
 int passed = 0;
 void Check(bool result, string label)
 {
@@ -39,12 +40,14 @@ try
         ["sales", "operator"], clock.GetUtcNow().AddHours(1), clock);
     await using (var db = Open())
     {
+        Check(!await IdentityDatabase.IsReadyAsync(db, default), "empty database is not ready");
         await db.Database.MigrateAsync();
+        Check(await IdentityDatabase.IsReadyAsync(db, default), "migrated database is ready");
         await db.Database.MigrateAsync();
         Check((await db.Database.GetAppliedMigrationsAsync()).Contains("20261215122132_InitialIdentity")
             && !(await db.Database.GetPendingMigrationsAsync()).Any(), "migration and repeat application");
         Check(!db.Database.HasPendingModelChanges(), "model snapshot matches");
-        db.AddRange(user, invite);
+        db.AddRange(user, invite, new OrganizationRole(42, "sales"), new OrganizationRole(42, "operator"));
         await db.SaveChangesAsync();
         Check(user.Id > 0 && invite.Id > 0, "generated keys");
     }
@@ -104,6 +107,7 @@ try
             && await db.Set<MembershipInvitation>().AnyAsync(i => i.State == InvitationState.Accepted && i.RespondentId == user.PublicId),
             "acceptance, membership and roles persisted");
     }
+    await AuthorizationChecks.Run(builder.Options, user.PublicId, Check);
 }
 finally
 {

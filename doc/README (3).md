@@ -1,10 +1,14 @@
-# FoxyModa — مرحله ۶.۵
+# FoxyModa — مرحله ۶.۵.۲ (مجوزهای سازمانی)
+
+[تصمیم‌های تأییدشده ۱۹ تا ۲۵، مدل مجوزها، محدودیت‌ها و ارتقا](docs/Authorization-6.5.2.fa.md)
+
+[آزمون آمادگی API و رفع خطای ۵۰۳](docs/Readiness.fa.md)
 
 [مدل هویت، ERD و وضعیت Migration](docs/Identity-6.4.fa.md)
 
 [تصمیمات معماری و طراحی هویت](docs/Identity-6.3.fa.md)
 
-کنترل دسترسی سازمانی فعلاً تابعی مستقل در Application است، نه محافظ API. نتیجهٔ اجرای ۶.۵ روی PostgreSQL 17.9: یازده بررسی موفق، شامل اجرای مجدد Migration، یکتایی موبایل، تعارض نسخه با دو DbContext و بازگشت تراکنش پذیرش دعوت پس از لغو. این‌ها آزمون بار یا بررسی مجوزهای دعوت نیستند.
+در ۶.۵.۲، ۴۹ بررسی دامنه و کاربرد و ۳۴ بررسی PostgreSQL 17.9 موفق بود. ارزیابی دسترسی از دیتابیس و کنترل دعوت با سیاست آزمایشی بررسی شد. ارائه‌دهنده سیاست عملیاتی تفویض و اتصال به API هنوز فعال نیستند. ارتقا نقش‌های قبلی را حفظ می‌کند، بدون مجوز پیش‌فرض. از دیتابیس موجود پشتیبان بگیرید.
 
 برای تکرار آزمون از `backend` پس از راه‌اندازی PostgreSQL توسعه و تنظیم متغیر اتصال طبق راهنمای پایین، پیش از اجرای API:
 
@@ -35,24 +39,24 @@ dotnet build
 dotnet run --project src/Api --no-launch-profile --urls http://localhost:5100
 ```
 
-نشانی `http://localhost:5100/api/v1/health` فقط روشن بودن API را بررسی می‌کند. فایل محلی `.env` را نگه دارید و به Git اضافه نکنید. Compose فقط برای توسعه است. Redis هنوز به برنامه وصل نشده است.
+نشانی `http://localhost:5100/api/v1/health` فقط روشن بودن API را بررسی می‌کند. فایل محلی `.env` را نگه دارید و به Git اضافه نکنید. Compose فقط برای توسعه است. مسیر `http://localhost:5100/api/v1/health/ready` اتصال و تاریخچهٔ Migration هویت را بررسی می‌کند. Redis هنوز به برنامه وصل نشده است.
 
 در ترمینال دوم از ریشه:
 
 ```powershell
 cd frontend
-npm install
+npm ci
 npm run typecheck
 npm run dev -w storefront
 ```
 
-برای اجرای هم‌زمان دو پنل در ترمینال‌های جدا از `frontend` دستورات `npm run dev -w partners` و `npm run dev -w admin` را اجرا کنید. پورت‌ها به ترتیب فروشگاه، همکاران و مدیریت 3000، 3001 و 3002 هستند. پس از اولین نصب موفق فایل package-lock.json را در Git نگه دارید.
+برای اجرای هم‌زمان دو پنل در ترمینال‌های جدا از `frontend` دستورات `npm run dev -w partners` و `npm run dev -w admin` را اجرا کنید. پورت‌ها به ترتیب فروشگاه، همکاران و مدیریت 3000، 3001 و 3002 هستند. فایل package-lock.json در پروژه قرار دارد. بررسی `npm ci --dry-run` موفق بود؛ نصب واقعی و Build سه برنامه هنوز تأیید نشده‌اند.
 
 ## قرارداد توسعه
 
 - یک میزبان ASP.NET Core MVC Web API. در ماژول هویت، Application به Domain و Infrastructure به Application وابسته است. میزبان مسئول اتصال وابستگی‌هاست. منطق کسب‌وکار وارد کنترلر نمی‌شود.
 - کل ۳۲ حوزه در دامنه پروژه باقی می‌مانند. ماژول‌ها به تدریج ساخته می‌شوند. مدل اولیه Identity و کلاس‌های مشترک به اسکلت اضافه شده‌اند.
-- PostgreSQL مشترک، هر ماژول مالک Schema، DbContext و تاریخچه Migration خود است. فقط EF Core Code First. اولین Migration به نام InitialIdentity قبلاً تولید شده است؛ دوباره migrations add نزنید. برای آزمایش روی PostgreSQL خالی توسعه، با رشته اتصال تعریف‌شده در بخش بالا از backend:
+- PostgreSQL مشترک، هر ماژول مالک Schema، DbContext و تاریخچه Migration خود است. فقط EF Core Code First. Migrationهای InitialIdentity و OrganizationPermissions موجودند؛ دوباره migrations add نزنید. برای ساخت یا ارتقای دیتابیس توسعه، با رشته اتصال تعریف‌شده در بخش بالا از backend:
 
 ```powershell
 dotnet ef migrations has-pending-model-changes --project src/Modules/Identity/Infrastructure --startup-project src/Api --context IdentityDbContext

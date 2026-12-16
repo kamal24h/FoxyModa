@@ -121,17 +121,16 @@ public sealed class OrganizationMembership : VersionedEntity
 
     public void Grant(string role)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(role);
-        var code = role.Trim().ToLowerInvariant();
-        if (code.Length > 64) throw new ArgumentOutOfRangeException(nameof(role));
+        var code = OrganizationRole.Normalize(role, 64);
         if (_roles.Any(r => r.Code == code)) return;
         MarkChanged();
-        _roles.Add(new RoleAssignment(code));
+        _roles.Add(new RoleAssignment(OrganizationId, code));
     }
 }
 
 public sealed class RoleAssignment : Entity
 {
-    internal RoleAssignment(string code) => Code = code;
+    internal RoleAssignment(long organizationId, string code) => (OrganizationId, Code) = (organizationId, code);
+    public long OrganizationId { get; private set; }
     public string Code { get; private set; }
 }

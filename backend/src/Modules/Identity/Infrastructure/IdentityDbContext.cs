@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace FoxyModa.Identity.Infrastructure;
 
-public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> options) : DbContext(options)
+public sealed partial class IdentityDbContext(DbContextOptions<IdentityDbContext> options) : DbContext(options)
 {
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -41,7 +41,7 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
         users.HasMany(x => x.Memberships).WithOne().HasForeignKey("user_id").IsRequired().OnDelete(DeleteBehavior.Restrict);
         memberships.Property(x => x.OrganizationId).HasColumnName("organization_id");
         memberships.HasIndex("user_id", nameof(OrganizationMembership.OrganizationId)).IsUnique();
-        memberships.HasMany(x => x.Roles).WithOne().HasForeignKey("membership_id").IsRequired();
+        ConfigureAuthorization(modelBuilder, memberships, assignments);
         assignments.Property(x => x.Code).HasColumnName("code").HasMaxLength(64);
         assignments.HasIndex("membership_id", nameof(RoleAssignment.Code)).IsUnique();
     }
