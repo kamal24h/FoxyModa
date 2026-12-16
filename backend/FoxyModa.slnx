@@ -20,5 +20,6 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/DomainChecks/DomainChecks.csproj" />
+    <Project Path="tests/PostgresChecks/PostgresChecks.csproj" />
   </Folder>
 </Solution>
