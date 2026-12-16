@@ -108,6 +108,7 @@ try
             "acceptance, membership and roles persisted");
     }
     await AuthorizationChecks.Run(builder.Options, user.PublicId, Check);
+    await MobileChecks.Run(builder.Options, Check);
 }
 finally
 {

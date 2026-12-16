@@ -1,0 +1,46 @@
+// Node 24. Run only against a disposable local database with LocalInbox enabled.
+import assert from 'node:assert/strict';
+import { readFile, readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { randomInt } from 'node:crypto';
+const inbox = process.argv[2];
+assert(inbox, 'Pass the Development SMS inbox directory as the first argument.');
+const base = `http://127.0.0.1:${Number(process.argv[3] || 5100)}/api/v1/auth/`;
+const mobile = '0912' + randomInt(10_000_000).toString().padStart(7, '0');
+const post = (route, data, cookie = '') => fetch(base + route, {
+  method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Foxy-Store': '1', cookie }, body: JSON.stringify(data)
+});
+const me = cookie => fetch(base + 'me', { headers: { cookie } });
+const before = new Set(await readdir(inbox));
+assert.equal((await me('')).status, 401);
+assert.equal((await fetch(base + 'request', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mobile }) })).status, 400);
+assert.equal((await post('request', { mobile: '09' })).status, 400);
+const sent = await post('request', { mobile });
+assert.equal(sent.status, 200);
+const { challengeId } = await sent.json();
+assert(challengeId);
+assert.equal((await post('request', { mobile })).status, 429);
+const file = (await readdir(inbox)).find(f => !before.has(f));
+const code = (await readFile(join(inbox, file), 'utf8')).split(': ')[1];
+assert(/^\d{6}$/.test(code));
+const verify = () => post('verify', { mobile, challengeId, code });
+const results = await Promise.all([verify(), verify()]);
+assert.deepEqual(results.map(r => r.status).sort(), [200, 400]);
+const consent = results.find(r => r.ok);
+assert.equal(consent.headers.get('set-cookie'), null);
+const { version, proof, termsText } = await consent.json();
+assert(version && proof && termsText);
+const reg = accepted => post('register', { mobile, challengeId, version, proof, accepted });
+assert.equal((await reg(false)).status, 400);
+const registered = await reg(true);
+assert.equal(registered.status, 200);
+assert.equal((await reg(true)).status, 400);
+const header = registered.headers.get('set-cookie');
+assert(/httponly/i.test(header) && /samesite=strict/i.test(header));
+const cookie = header.split(';')[0];
+const { accountId } = await registered.json();
+assert(accountId);
+assert.equal((await (await me(cookie)).json()).accountId, accountId);
+assert.equal((await post('logout', {}, cookie)).status, 204);
+assert.equal((await me(cookie)).status, 401);
+console.log('PASS: HTTP OTP, consent, protected cookie, logout and replay rejection');

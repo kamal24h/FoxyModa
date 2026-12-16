@@ -11,6 +11,24 @@ public sealed partial class IdentityDbContext(DbContextOptions<IdentityDbContext
     {
         modelBuilder.HasDefaultSchema("identity");
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(IdentityDbContext).Assembly);
+        var sessions = Map<StoreSession>(modelBuilder, "store_sessions");
+        sessions.Property(x => x.Account).HasColumnName("account_public_id");
+        sessions.Property(x => x.AccountVersion).HasColumnName("account_version");
+        sessions.Property(x => x.ExpiresAt).HasColumnName("expires_at");
+        sessions.HasIndex(x => x.ExpiresAt);
+        var otp = Map<MobileChallenge>(modelBuilder, "mobile_challenges");
+        otp.Property(x => x.MobileKey).HasColumnName("mobile_key").HasMaxLength(64);
+        otp.HasIndex(x => x.MobileKey).IsUnique();
+        otp.Property(x => x.Step).HasColumnName("step");
+        otp.Property(x => x.Account).HasColumnName("account_public_id");
+        otp.Property(x => x.Nonce).HasColumnName("nonce");
+        otp.Property(x => x.Digest).HasColumnName("digest");
+        otp.Property(x => x.Sends).HasColumnName("sends");
+        otp.Property(x => x.WindowStart).HasColumnName("window_start");
+        otp.HasIndex(x => x.WindowStart);
+        otp.Property(x => x.NextSend).HasColumnName("next_send");
+        otp.Property(x => x.Deadline).HasColumnName("deadline");
+        otp.Property(x => x.Attempts).HasColumnName("attempts");
         var users = Map<UserAccount>(modelBuilder, "user_accounts");
         var persons = Map<Person>(modelBuilder, "persons");
         persons.Property(p => p.IdentityFingerprint).HasColumnName("identity_fingerprint").HasMaxLength(64).IsRequired();

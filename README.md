@@ -1,4 +1,8 @@
-# FoxyModa — مرحله ۶.۵.۲ (مجوزهای سازمانی)
+# FoxyModa — مرحله ۶.۶ (ورود و ثبت‌نام فروشگاه با پیامک)
+
+[راهنمای آزمایش ورود، تنظیمات و گزارش بررسی نسخهٔ ۶.۶](docs/MobileAccess-6.6.fa.md)
+
+برای ارتقا از ۶.۵.۲، ابتدا از دیتابیس و فایل محلی `.env` پشتیبان بگیرید. رمز فعلی PostgreSQL را حفظ کنید. برای آزمایش با پیامک شبیه‌سازی‌شده فقط از دیتابیس توسعه با داده‌های ساختگی استفاده کنید.
 
 [تصمیم‌های تأییدشده ۱۹ تا ۲۵، مدل مجوزها، محدودیت‌ها و ارتقا](docs/Authorization-6.5.2.fa.md)
 
@@ -34,9 +38,13 @@ $password = (Get-Content .env -Raw).Trim().Split('=')[1]
 $env:ConnectionStrings__FoxyModa = "Host=localhost;Database=foxymoda;Username=foxymoda;Password=$password"
 docker compose up -d
 cd backend
+$env:ASPNETCORE_ENVIRONMENT = 'Development'
+$env:Otp__LocalInbox = 'true'
 dotnet tool restore
 dotnet build
-dotnet run --project src/Api --no-launch-profile --urls http://localhost:5100
+# پس از آماده شدن PostgreSQL
+dotnet ef database update --project src/Modules/Identity/Infrastructure --startup-project src/Api --context IdentityDbContext
+dotnet run --project src/Api --no-launch-profile --urls http://127.0.0.1:5100
 ```
 
 نشانی `http://localhost:5100/api/v1/health` فقط روشن بودن API را بررسی می‌کند. فایل محلی `.env` را نگه دارید و به Git اضافه نکنید. Compose فقط برای توسعه است. مسیر `http://localhost:5100/api/v1/health/ready` اتصال و تاریخچهٔ Migration هویت را بررسی می‌کند. Redis هنوز به برنامه وصل نشده است.
@@ -50,13 +58,13 @@ npm run typecheck
 npm run dev -w storefront
 ```
 
-برای اجرای هم‌زمان دو پنل در ترمینال‌های جدا از `frontend` دستورات `npm run dev -w partners` و `npm run dev -w admin` را اجرا کنید. پورت‌ها به ترتیب فروشگاه، همکاران و مدیریت 3000، 3001 و 3002 هستند. فایل package-lock.json در پروژه قرار دارد. بررسی `npm ci --dry-run` موفق بود؛ نصب واقعی و Build سه برنامه هنوز تأیید نشده‌اند.
+برای اجرای هم‌زمان دو پنل در ترمینال‌های جدا از `frontend` دستورات `npm run dev -w partners` و `npm run dev -w admin` را اجرا کنید. پورت‌ها به ترتیب فروشگاه، همکاران و مدیریت 3000، 3001 و 3002 هستند. فایل package-lock.json در پروژه قرار دارد. بررسی TypeScript سه برنامه و Build فروشگاه با Webpack موفق بود. نصب تمیز npm ci و Build دو پنل تأیید نشده‌اند.
 
 ## قرارداد توسعه
 
 - یک میزبان ASP.NET Core MVC Web API. در ماژول هویت، Application به Domain و Infrastructure به Application وابسته است. میزبان مسئول اتصال وابستگی‌هاست. منطق کسب‌وکار وارد کنترلر نمی‌شود.
 - کل ۳۲ حوزه در دامنه پروژه باقی می‌مانند. ماژول‌ها به تدریج ساخته می‌شوند. مدل اولیه Identity و کلاس‌های مشترک به اسکلت اضافه شده‌اند.
-- PostgreSQL مشترک، هر ماژول مالک Schema، DbContext و تاریخچه Migration خود است. فقط EF Core Code First. Migrationهای InitialIdentity و OrganizationPermissions موجودند؛ دوباره migrations add نزنید. برای ساخت یا ارتقای دیتابیس توسعه، با رشته اتصال تعریف‌شده در بخش بالا از backend:
+- PostgreSQL مشترک، هر ماژول مالک Schema، DbContext و تاریخچه Migration خود است. فقط EF Core Code First. Migrationهای InitialIdentity، OrganizationPermissions، MobileChallenges و StoreSessions موجودند؛ دوباره migrations add نزنید. برای ساخت یا ارتقای دیتابیس توسعه، با رشته اتصال تعریف‌شده در بخش بالا از backend:
 
 ```powershell
 dotnet ef migrations has-pending-model-changes --project src/Modules/Identity/Infrastructure --startup-project src/Api --context IdentityDbContext
