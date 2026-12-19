@@ -85,6 +85,14 @@ public sealed class UserAccount : VersionedEntity
         return profile;
     }
 
+    public void RenameProfile(Guid profileId, string label)
+    {
+        RequireActivePersonal();
+        var profile = _profiles.Single(p => p.PublicId == profileId);
+        profile.Rename(label);
+        MarkChanged();
+    }
+
     public OrganizationMembership Join(long organizationId, string role)
     {
         RequireActivePersonal();
@@ -103,10 +111,16 @@ public sealed class WearerProfile : Entity
 {
     internal WearerProfile(string label, bool isSelf)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(label);
-        Label = label.Trim();
-        if (Label.Length > 120) throw new ArgumentOutOfRangeException(nameof(label));
+        Label = ValidateLabel(label);
         IsSelf = isSelf;
+    }
+    internal void Rename(string label) => Label = ValidateLabel(label);
+    private static string ValidateLabel(string label)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(label);
+        var value = label.Trim();
+        if (value.Length > 120 || value.Any(char.IsControl)) throw new ArgumentOutOfRangeException(nameof(label));
+        return value;
     }
     public string Label { get; private set; }
     public bool IsSelf { get; private set; }

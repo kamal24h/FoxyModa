@@ -43,13 +43,19 @@ internal static class StorefrontAuth
             options.Cookie.SecurePolicy = dev ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
             options.ExpireTimeSpan = StoreSession.Lifetime;
             options.SlidingExpiration = false;
+            // This scheme is API-only: never redirect an anonymous fetch to an HTML login page.
+            options.Events.OnRedirectToLogin = context =>
+            {
+                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                context.Response.Headers.CacheControl = "no-store";
+                return Task.CompletedTask;
+            };
             options.Events.OnValidatePrincipal = async context =>
             {
                 var db = context.HttpContext.RequestServices.GetRequiredService<IdentityDbContext>();
                 if (!Guid.TryParse(context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier), out var id)
                     || !Guid.TryParse(context.Principal.FindFirstValue("sid"), out var sid)
-                    || !await db.Set<StoreSession>().AnyAsync(s => s.PublicId == sid && s.Account == id && s.ExpiresAt > DateTimeOffset.UtcNow
-                        && db.Set<UserAccount>().Any(a => a.PublicId == id && a.IsActive && a.Kind == AccountKind.Personal && a.Version == s.AccountVersion), context.HttpContext.RequestAborted))
+                    || !await ActiveSessions(db, id).AnyAsync(s => s.PublicId == sid, context.HttpContext.RequestAborted))
                 {
                     context.RejectPrincipal();
                     await context.HttpContext.SignOutAsync(Scheme);
@@ -65,6 +71,11 @@ internal static class StorefrontAuth
         });
     }
 
+    private static IQueryable<StoreSession> ActiveSessions(IdentityDbContext db, Guid account) =>
+        db.Set<StoreSession>().Where(s => s.Account == account && s.ExpiresAt > DateTimeOffset.UtcNow
+            && db.Set<UserAccount>().Any(a => a.PublicId == account && a.IsActive
+                && a.Kind == AccountKind.Personal && a.Version == s.AccountVersion));
+
     private sealed class DisabledDelivery : IMobileDelivery
     {
         public Task SendAsync(string mobile, string code, CancellationToken cancellation) => throw new InvalidOperationException();
@@ -77,11 +88,37 @@ internal static class StorefrontAuth
         {
             var http = invocation.HttpContext;
             http.Response.Headers.CacheControl = "no-store";
-            if (HttpMethods.IsPost(http.Request.Method) && http.Request.Headers["X-Foxy-Store"] != "1") return Results.BadRequest();
+            if (!HttpMethods.IsGet(http.Request.Method) && http.Request.Headers["X-Foxy-Store"] != "1") return Results.BadRequest();
             return await next(invocation);
         });
         group.MapGet("/me", (ClaimsPrincipal user) => user.Identity?.IsAuthenticated == true
             ? Results.Ok(new { accountId = user.FindFirstValue(ClaimTypes.NameIdentifier) }) : Results.Unauthorized());
+        group.MapStoreProfiles();
+        var sessions = group.MapGroup("/me/sessions").RequireAuthorization();
+        sessions.MapGet("", async (ClaimsPrincipal user, IdentityDbContext db, CancellationToken ct) =>
+        {
+            var account = Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            var current = Guid.Parse(user.FindFirstValue("sid")!);
+            return await ActiveSessions(db, account)
+                .OrderByDescending(s => s.PublicId == current).ThenByDescending(s => s.CreatedAt)
+                .Select(s => new { id = s.PublicId, current = s.PublicId == current, s.CreatedAt, s.ExpiresAt })
+                .ToListAsync(ct);
+        });
+        sessions.MapDelete("/{id:guid}", async Task<IResult> (Guid id, HttpContext http, IdentityDbContext db, CancellationToken ct) =>
+        {
+            var account = Guid.Parse(http.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            var deleted = await ActiveSessions(db, account).Where(s => s.PublicId == id).ExecuteDeleteAsync(ct);
+            if (deleted == 0) return Results.NotFound();
+            if (id == Guid.Parse(http.User.FindFirstValue("sid")!)) await http.SignOutAsync(Scheme);
+            return Results.NoContent();
+        });
+        group.MapPost("/logout-all", async (HttpContext http, IdentityDbContext db, CancellationToken ct) =>
+        {
+            var account = Guid.Parse(http.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            await db.Set<StoreSession>().Where(s => s.Account == account).ExecuteDeleteAsync(ct);
+            await http.SignOutAsync(Scheme);
+            return Results.NoContent();
+        }).RequireAuthorization();
         group.MapPost("/logout", async (HttpContext http, IdentityDbContext db, CancellationToken ct) =>
         {
             if (Guid.TryParse(http.User.FindFirstValue("sid"), out var sid))

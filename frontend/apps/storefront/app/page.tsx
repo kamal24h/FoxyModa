@@ -1,6 +1,8 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Sessions } from './Sessions';
+import { Profiles } from './Profiles';
 import './access.css';
 
 type Step = 'mobile' | 'verify' | 'register' | 'account';
@@ -20,6 +22,7 @@ export default function Page() {
   const [error, setError] = useState('');
   const [resendAt, setResend] = useState(0);
   const [now, setNow] = useState(Date.now);
+  const exit = useCallback(() => { setStep('mobile'); setError(''); setMobile(''); }, []);
   const wait = Math.max(0, Math.ceil((resendAt - now) / 1000));
 
   useEffect(() => {
@@ -77,6 +80,7 @@ export default function Page() {
     <section aria-labelledby="title">
       <div className="brand" dir="ltr"><span>Foxy</span>Moda</div>
       <h1 id="title">{titles[step]}</h1>
+      {step === 'account' && <Profiles onExit={exit} />}
       <form onSubmit={submit}>
         <fieldset disabled={busy}>
           {step === 'mobile' && <>
@@ -95,7 +99,7 @@ export default function Page() {
             <p className="terms">{consent.termsText}</p>
             <label><input type="checkbox" required checked={accepted} onChange={e => setAccepted(e.target.checked)} /> شرایط را خواندم و می‌پذیرم.</label>
           </>}
-          {step === 'account' && <p>وارد حساب شخصی خود در فاکسی‌مودا شده‌اید.</p>}
+          {step === 'account' && <Sessions onExit={exit} />}
           {error && <p role="alert">{error}</p>}
           <button className="primary" disabled={step === 'register' && !accepted}>{busy ? 'لطفاً صبر کنید…' : actions[step]}</button>
           {step === 'verify' && <button type="button" disabled={wait > 0} onClick={() => void submit()}>{wait ? `ارسال مجدد تا ${wait.toLocaleString('fa')} ثانیه` : 'ارسال مجدد کد'}</button>}
